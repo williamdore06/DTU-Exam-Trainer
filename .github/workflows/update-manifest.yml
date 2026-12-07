@@ -1,0 +1,45 @@
+# When a release is published, attach update.json so that installed copies of DTU Exam Trainer
+# (version 2.7 and newer) find the new version. See RELEASING.md.
+name: Attach update.json to the release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to (re)build update.json for, e.g. v2.7"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  manifest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the release's zips
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          mkdir assets
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "*.zip" --dir assets
+          ls -l assets
+
+      - name: Build update.json
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          NOTES: ${{ github.event.release.body }}
+        run: |
+          printf '%s' "$NOTES" > notes.txt
+          python3 .github/scripts/make_update_json.py assets "$TAG" "$GITHUB_REPOSITORY" notes.txt
+          cat assets/update.json
+
+      - name: Attach update.json to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: gh release upload "$TAG" assets/update.json --repo "$GITHUB_REPOSITORY" --clobber
